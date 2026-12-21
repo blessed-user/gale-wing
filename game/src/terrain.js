@@ -369,23 +369,7 @@ export function buildTrees() {
   group.name = 'trees';
   const rnd = createRandom(1337);
   const count = 760;
-  const trunkGeo = new THREE.CylinderGeometry(0.5, 0.8, 5.5, 6);
-  trunkGeo.translate(0, 2.75, 0);
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2c5a36, roughness: 0.95 });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a4330, roughness: 1 });
-  const tiers = [
-    { r: 3.5, h: 6.0, y: 6.0 },
-    { r: 3.0, h: 5.6, y: 9.2 },
-    { r: 2.5, h: 5.2, y: 12.4 },
-    { r: 2.0, h: 4.8, y: 15.6 },
-    { r: 1.4, h: 4.4, y: 18.8 },
-  ].map((t, i) => {
-    const geo = new THREE.ConeGeometry(t.r, t.h, 10);
-    geo.translate(0, t.y + t.h / 2 - 2.2, 0);
-    const mat = new THREE.MeshStandardMaterial({ color: 0x2c5a36, roughness: 0.95 });
-    return { mesh: new THREE.InstancedMesh(geo, mat, count), y: t.y, i };
-  });
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
+  const placements = [];
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   let placed = 0;
@@ -401,26 +385,53 @@ export function buildTrees() {
     const density = fbm(x * 0.012 + 4.2, z * 0.012 - 2.1, 3);
     if (density < 0.46 + rnd() * 0.16) continue;
     const s = 0.75 + rnd() * 1.35;
-    dummy.position.set(x, h - 0.4, z);
-    dummy.rotation.set(0, rnd() * 6.28, 0);
-    dummy.scale.set(s * (0.85 + rnd() * 0.3), s * (0.85 + rnd() * 0.5), s * (0.85 + rnd() * 0.3));
-    dummy.updateMatrix();
-    const hueJit = rnd();
-    for (const tier of tiers) {
-      tier.mesh.setMatrixAt(placed, dummy.matrix);
-      color.setHSL(0.3 + hueJit * 0.05, 0.3 + hueJit * 0.14, 0.16 + tier.i * 0.028 + hueJit * 0.04);
-      tier.mesh.setColorAt(placed, color);
-    }
-    trunks.setMatrixAt(placed, dummy.matrix);
+    const yaw = rnd() * 6.28;
+    rnd();
+    rnd();
+    rnd();
+    const j = rnd();
+    placements.push({ x, y: h - 0.4, z, yaw, s, j });
     placed += 1;
   }
-  for (const tier of tiers) {
-    tier.mesh.count = placed;
-    tier.mesh.instanceColor.needsUpdate = true;
-    group.add(tier.mesh);
+
+  const billboardGeo = new THREE.BufferGeometry();
+  billboardGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+    -0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0,
+    0, 0, 0.5, 0, 0, -0.5, 0, 1, -0.5, 0, 1, 0.5,
+  ], 3));
+  billboardGeo.setAttribute('uv', new THREE.Float32BufferAttribute([
+    0, 0, 1, 0, 1, 1, 0, 1,
+    0, 0, 1, 0, 1, 1, 0, 1,
+  ], 2));
+  billboardGeo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  billboardGeo.computeVertexNormals();
+
+  const treeTex = new THREE.TextureLoader(texManager).load('/assets/tex/tree.png');
+  treeTex.colorSpace = THREE.SRGBColorSpace;
+  const treeMat = new THREE.MeshStandardMaterial({
+    map: treeTex,
+    transparent: false,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.9,
+    metalness: 0,
+  });
+
+  const trees = new THREE.InstancedMesh(billboardGeo, treeMat, count);
+  trees.count = placed;
+  for (let i = 0; i < placed; i += 1) {
+    const p = placements[i];
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0, p.yaw, 0);
+    dummy.scale.set(p.s * 9.5, p.s * 19, p.s * 9.5);
+    dummy.updateMatrix();
+    trees.setMatrixAt(i, dummy.matrix);
+    color.setRGB(0.74 + p.j * 0.26, 0.78 + p.j * 0.22, 0.72 + p.j * 0.26);
+    trees.setColorAt(i, color);
   }
-  trunks.count = placed;
-  group.add(trunks);
+  trees.instanceMatrix.needsUpdate = true;
+  if (trees.instanceColor) trees.instanceColor.needsUpdate = true;
+  group.add(trees);
   return group;
 }
 
