@@ -16,6 +16,9 @@ export const TEX_URLS = {
   sand: '/assets/tex/sand.jpg',
   snow: '/assets/tex/snow.jpg',
   cloud: '/assets/tex/cloud.png',
+  sky_day: '/assets/tex/sky_day.jpg',
+  sky_golden: '/assets/tex/sky_golden.jpg',
+  sky_storm: '/assets/tex/sky_storm.jpg',
 };
 
 export const texManager = new THREE.LoadingManager();
@@ -659,6 +662,12 @@ export function buildSky(scene, weather, renderer) {
     ambientI: 0.9,
     sunI: 3.1,
   };
+  const skyFile = TEX_URLS['sky_' + ((preset.name) || 'day')] || TEX_URLS.sky_day;
+  const skyTex = new THREE.TextureLoader(texManager).load(skyFile);
+  skyTex.wrapS = THREE.MirroredRepeatWrapping;
+  skyTex.wrapT = THREE.ClampToEdgeWrapping;
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+
   scene.fog = new THREE.FogExp2(preset.fogColor, preset.fogDensity);
   scene.background = new THREE.Color(preset.fogColor);
 
@@ -671,6 +680,7 @@ export function buildSky(scene, weather, renderer) {
       uSun: { value: new THREE.Color(preset.sunColor) },
       uSunDir: { value: preset.sunDir.clone().normalize() },
       uStorm: { value: preset.storm ? 1 : 0 },
+      uClouds: { value: skyTex },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -685,6 +695,7 @@ export function buildSky(scene, weather, renderer) {
       uniform vec3 uSun;
       uniform vec3 uSunDir;
       uniform float uStorm;
+      uniform sampler2D uClouds;
       varying vec3 vDir;
       void main() {
         vec3 dir = normalize(vDir);
@@ -692,6 +703,14 @@ export function buildSky(scene, weather, renderer) {
         vec3 col = mix(uHorizon, uTop, pow(h, 0.55));
         // warm haze band near the horizon
         col = mix(col, mix(uHorizon, vec3(1.0, 0.92, 0.82), 0.35), pow(1.0 - h, 6.0) * 0.55 * (1.0 - uStorm * 0.6));
+        float elevation = dir.y;
+        if (elevation > 0.0) {
+          float u = atan(dir.z, dir.x) / 6.2831853 + 0.5;
+          float v = 1.0 - clamp(elevation / 0.62, 0.0, 1.0);
+          vec3 skyc = texture2D(uClouds, vec2(u, v)).rgb;
+          float w = smoothstep(0.015, 0.16, elevation) * (1.0 - smoothstep(0.55, 0.92, elevation)) * 0.88;
+          col = mix(col, skyc, w);
+        }
         float sd = max(dot(dir, normalize(uSunDir)), 0.0);
         float halo = pow(sd, 8.0) * 0.35 + pow(sd, 64.0) * 0.55 + pow(sd, 900.0) * 2.2;
         col += uSun * halo * (1.0 - uStorm * 0.85);
