@@ -27,10 +27,9 @@ try {
     cpSync(shotsSrc, join(outDir, 'screenshots'), { recursive: true });
   }
 
-  const dossier = buildDossier(outDir, caps);
-  const json = JSON.stringify(dossier, null, 2);
+  const json = buildDossier(outDir, caps);
   const dossierPath = join(outDir, 'dossier.json');
-  writeFileSync(dossierPath, json, 'utf8');
+  writeFileSync(dossierPath, json);
 
   console.log(`dossier.json written: ${Buffer.byteLength(json, 'utf8')} bytes`);
 } catch (error) {
