@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { PALETTE } from './config.js';
 import { clamp } from './random.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.min.js';
+import { texManager } from './terrain.js';
 
 /* ---------------------------------------------------------------- instrument panel drawing */
 
@@ -547,6 +549,41 @@ export function buildAircraft() {
     group.add(decal);
   }
 
+  const proceduralExterior = group.children.slice();
+
+  const glbPlane = new THREE.Group();
+  group.add(glbPlane);
+  let glbLoaded = false;
+  let propPivot = null;
+  const propNodes = [];
+
+  new GLTFLoader(texManager).load('/assets/models/plane.glb', (gltf) => {
+    const model = gltf.scene;
+    model.traverse((o) => {
+      if (o.isLight || o.isCamera) o.visible = false;
+      if (o.isMesh && o.material) {
+        o.material.envMapIntensity = 0.9;
+      }
+    });
+    glbPlane.add(model);
+
+    propPivot = new THREE.Group();
+    propPivot.position.set(0, 0, -3.95);
+    glbPlane.add(propPivot);
+
+    const found = [];
+    model.traverse((o) => {
+      if (o.name && o.name.indexOf('prop_') === 0) found.push(o);
+    });
+    for (const node of found) {
+      propPivot.attach(node);
+      propNodes.push(node);
+    }
+
+    glbLoaded = true;
+    for (const o of proceduralExterior) o.visible = false;
+  });
+
   // cockpit instrument panel (cockpit camera only)
   const panelCanvas = document.createElement('canvas');
   panelCanvas.width = 2048;
@@ -595,6 +632,8 @@ export function buildAircraft() {
     rearWinR.visible = !visible;
     panel.userData.pillar1.visible = false;
     panel.userData['pillar-1'].visible = false;
+    hood.visible = visible || !glbLoaded;
+    glbPlane.visible = !visible;
   }
 
   function setGear(state) {
@@ -604,6 +643,7 @@ export function buildAircraft() {
 
   function setPropeller(state, cockpit) {
     propeller.rotation.z = state.propAngle;
+    if (propPivot) propPivot.rotation.z = state.propAngle;
     const spinning = state.fuel > 0 ? clamp(0.35 + state.throttle * 0.65, 0.2, 1) : 0.05;
     blade.visible = !cockpit;
     blade2.visible = !cockpit;

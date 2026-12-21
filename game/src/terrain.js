@@ -4,6 +4,9 @@
 import * as THREE from 'three';
 import { WORLD, PALETTE, ISLANDS, LIGHTHOUSE } from './config.js';
 import { createRandom, fbm, smoothNoise, clamp, lerp } from './random.js';
+import { texManager } from './loading.js';
+import { modelAnchor } from './models.js';
+export { texManager, whenTexturesReady } from './loading.js';
 
 const RUNWAY = WORLD.runway;
 
@@ -20,17 +23,6 @@ export const TEX_URLS = {
   sky_golden: '/assets/tex/sky_golden.jpg',
   sky_storm: '/assets/tex/sky_storm.jpg',
 };
-
-export const texManager = new THREE.LoadingManager();
-let texReady = false;
-texManager.onLoad = () => { texReady = true; };
-export function whenTexturesReady() {
-  return new Promise((resolve) => {
-    if (texReady) { resolve(); return; }
-    const prev = texManager.onLoad;
-    texManager.onLoad = () => { if (prev) prev(); resolve(); };
-  });
-}
 
 /** Signed distance inside the runway rectangle (1 centre, 0 edge, negative outside). */
 export function runwayInset(x, z) {
@@ -554,48 +546,17 @@ export function buildStructures() {
   const roofDark = new THREE.MeshStandardMaterial({ color: 0x39424d, roughness: 0.8 });
   const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.95 });
   const baseY = heightAt(LIGHTHOUSE.x, LIGHTHOUSE.z);
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 7.4, 46, 20), white);
-  tower.position.set(LIGHTHOUSE.x, baseY + 23, LIGHTHOUSE.z);
-  const band1 = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 6.2, 9, 20), red);
-  band1.position.set(LIGHTHOUSE.x, baseY + 30, LIGHTHOUSE.z);
-  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 1.4, 20), roofDark);
-  gallery.position.set(LIGHTHOUSE.x, baseY + 46, LIGHTHOUSE.z);
-  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 5.5, 16), new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
-  lamp.position.set(LIGHTHOUSE.x, baseY + 49.5, LIGHTHOUSE.z);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(5, 8, 16), roofDark);
-  roof.position.set(LIGHTHOUSE.x, baseY + 56, LIGHTHOUSE.z);
-  group.add(tower, band1, gallery, lamp, roof);
+  modelAnchor(group, 'lighthouse', LIGHTHOUSE.x, baseY, LIGHTHOUSE.z, 0);
 
   // hangar + control tower on the apron
   const hx = RUNWAY.x + 74;
   const hz = RUNWAY.z + 84;
   const hy = RUNWAY.elevation;
-  const hangar = new THREE.Mesh(new THREE.BoxGeometry(30, 13, 24), concrete);
-  hangar.position.set(hx, hy + 6.5, hz);
-  const hangarRoof = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 24.4, 18, 1, false, 0, Math.PI), roofDark);
-  hangarRoof.rotation.z = Math.PI / 2;
-  hangarRoof.rotation.y = Math.PI / 2;
-  hangarRoof.position.set(hx, hy + 13.2, hz);
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), new THREE.MeshStandardMaterial({ color: 0x2d333b, roughness: 0.6 }));
-  door.position.set(hx - 15.05, hy + 5.2, hz);
-  door.rotation.y = -Math.PI / 2;
-  group.add(hangar, hangarRoof, door);
+  modelAnchor(group, 'hangar', hx, hy, hz, 0);
 
   const tx = RUNWAY.x + 44;
   const tz = RUNWAY.z - 40;
-  const shaft = new THREE.Mesh(new THREE.BoxGeometry(6.4, 17, 6.4), concrete);
-  shaft.position.set(tx, hy + 8.5, tz);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(10.5, 5.6, 10.5), new THREE.MeshStandardMaterial({ color: 0x27313c, roughness: 0.4, metalness: 0.3 }));
-  cab.position.set(tx, hy + 20.5, tz);
-  const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(10.9, 2.6, 10.9), new THREE.MeshBasicMaterial({ color: 0x9de0ff }));
-  cabGlass.position.set(tx, hy + 21.4, tz);
-  const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(12, 0.7, 12), roofDark);
-  cabRoof.position.set(tx, hy + 24.2, tz);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 9, 8), roofDark);
-  mast.position.set(tx + 3.6, hy + 29, tz + 3.6);
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4a3a }));
-  beacon.position.set(tx + 3.6, hy + 33.8, tz + 3.6);
-  group.add(shaft, cab, cabGlass, cabRoof, mast, beacon);
+  modelAnchor(group, 'tower', tx, hy, tz, 0);
 
   // a few cottages on the island slopes
   const rnd = createRandom(77);
@@ -605,13 +566,7 @@ export function buildStructures() {
   for (const [cx, cz] of cottageSpots) {
     const gy = heightAt(cx, cz);
     if (gy < 6) continue;
-    const house = new THREE.Mesh(new THREE.BoxGeometry(11, 5.6, 7), white);
-    house.position.set(cx, gy + 2.8, cz);
-    house.rotation.y = rnd() * 1.2;
-    const hroof = new THREE.Mesh(new THREE.ConeGeometry(8.2, 4.2, 4), red);
-    hroof.rotation.y = house.rotation.y + Math.PI / 4;
-    hroof.position.set(cx, gy + 7.7, cz);
-    group.add(house, hroof);
+    modelAnchor(group, 'house', cx, gy, cz, rnd() * 1.2);
   }
   return group;
 }
