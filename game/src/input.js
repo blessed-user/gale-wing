@@ -1,6 +1,3 @@
-// Keyboard and mouse input. Keys drive the yoke (arrows pitch and bank, Q/E rudder, W/S throttle,
-// G gear, SPACE drop, C camera, P pause, ENTER confirm); moving the mouse within the window also
-// steers the yoke and the wheel trims the throttle, so the game plays one-handed on a mouse alone.
 import { clamp } from './random.js';
 
 export function createInput(target, hudCanvas) {
@@ -10,30 +7,52 @@ export function createInput(target, hudCanvas) {
   let lastX = null;
   let lastY = null;
 
-  const onKeyDown = (event) => {
-    const code = event.code;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) event.preventDefault();
-    if (!keys.has(code)) pressed.add(code);
-    keys.add(code);
+  const preventCodes = new Set([
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'Space'
+  ]);
+
+  function onKeyDown(event) {
+    if (preventCodes.has(event.code)) {
+      event.preventDefault();
+    }
+    if (!keys.has(event.code)) {
+      pressed.add(event.code);
+    }
+    keys.add(event.code);
     mouse.moved = 0;
-  };
-  const onKeyUp = (event) => keys.delete(event.code);
-  const onMouseMove = (event) => {
+  }
+
+  function onKeyUp(event) {
+    keys.delete(event.code);
+  }
+
+  function onMouseMove(event) {
     const rect = hudCanvas.getBoundingClientRect();
-    mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    mouse.y = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+    const w = rect.width || 1;
+    const h = rect.height || 1;
+    mouse.x = clamp(((event.clientX - rect.left) / w) * 2 - 1, -1, 1);
+    mouse.y = clamp(((event.clientY - rect.top) / h) * 2 - 1, -1, 1);
     mouse.inside = true;
-    if (lastX !== null) mouse.moved += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY);
+    if (lastX !== null) {
+      mouse.moved += Math.abs(event.clientX - lastX) + Math.abs(event.clientY - lastY);
+    }
     lastX = event.clientX;
     lastY = event.clientY;
-  };
-  const onMouseDown = () => {
+  }
+
+  function onMouseDown() {
     mouse.clicked = true;
-  };
-  const onWheel = (event) => {
+  }
+
+  function onWheel(event) {
     event.preventDefault();
     mouse.wheel += Math.sign(event.deltaY);
-  };
+  }
+
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('mousemove', onMouseMove);
@@ -53,26 +72,40 @@ export function createInput(target, hudCanvas) {
       mouse.wheel = 0;
       mouse.moved = Math.max(0, mouse.moved - 3);
     },
-    /** Read the axes for this frame. Inactivity resets mouse steering to centre. */
     readAxes() {
-      const kThrottle = (keys.has('KeyW') || keys.has('ShiftLeft') ? 1 : 0) - (keys.has('KeyS') || keys.has('ControlLeft') ? 1 : 0);
-      const kPitch = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyI') ? 0 : 0);
+      const kThrottle = (keys.has('KeyW') || keys.has('ShiftLeft') ? 1 : 0) -
+        (keys.has('KeyS') || keys.has('ControlLeft') ? 1 : 0);
+      const kPitch = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
       const kRoll = (keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0);
       const kYaw = (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0);
+
       let mRoll = 0;
       let mPitch = 0;
       if (mouse.inside && mouse.moved > 0) {
         const dz = 0.16;
-        mRoll = Math.abs(mouse.x) > dz ? clamp(-(mouse.x - Math.sign(mouse.x) * dz) * 2.4, -1, 1) : 0;
-        mPitch = Math.abs(mouse.y) > dz ? clamp(-(mouse.y - Math.sign(mouse.y) * dz) * 2.2, -1, 1) : 0;
+        if (Math.abs(mouse.x) > dz) {
+          mRoll = clamp(
+            -(mouse.x - Math.sign(mouse.x) * dz) * 2.4,
+            -1,
+            1
+          );
+        }
+        if (Math.abs(mouse.y) > dz) {
+          mPitch = clamp(
+            -(mouse.y - Math.sign(mouse.y) * dz) * 2.2,
+            -1,
+            1
+          );
+        }
       }
+
       return {
         throttle: clamp(kThrottle + mouse.wheel * 0.12, -1, 1),
         pitch: clamp(kPitch + mPitch, -1, 1),
         roll: clamp(kRoll + mRoll, -1, 1),
         yaw: clamp(kYaw, -1, 1),
-        drop: pressed.has('Space'),
+        drop: pressed.has('Space')
       };
-    },
+    }
   };
 }
